@@ -54,6 +54,18 @@
     </div>
   </div>
 
+  <!-- MODULE NAVIGATION -->
+  <nav class="module-nav">
+    <div class="module-nav-inner">
+      <button class="modnav-btn active" data-module="retirement" onclick="switchModule('retirement')">🏠 แผนเกษียณ</button>
+      <button class="modnav-btn" data-module="insurance" onclick="switchModule('insurance')">🛡️ ความต้องการประกัน</button>
+      <button class="modnav-btn" data-module="goals" onclick="switchModule('goals')">🎯 เป้าหมายการเงิน</button>
+      <button class="modnav-btn" data-module="health" onclick="switchModule('health')">📊 สุขภาพการเงิน</button>
+    </div>
+  </nav>
+
+  <!-- ═══ MODULE: RETIREMENT (existing) ═══ -->
+  <div id="module-retirement" class="module-section">
   <main class="main-container">
 
     <!-- AGENT INFO CARD -->
@@ -134,9 +146,33 @@
               </div>
             </div>
             <div class="field-group" id="pCashValueGroup" style="display:none">
-              <label>มูลค่าเวนคืนปัจจุบัน (บาท)</label>
+              <label>มูลค่าเวนคืนปัจจุบัน (บาท)
+                <button type="button" class="calc-hint-btn" onclick="toggleCsvCalc()">🧮 ช่วยคำนวณ</button>
+              </label>
               <div class="input-prefix"><span class="prefix">฿</span>
                 <input type="number" id="pCashValue" min="0" step="1000" placeholder="0" />
+              </div>
+              <!-- CSV / Paid-up estimator -->
+              <div id="csvCalcBox" class="csv-calc-box" style="display:none">
+                <div class="csv-calc-title">🧮 ประมาณการมูลค่าเวนคืน &amp; มูลค่าใช้เงินสำเร็จ</div>
+                <div class="csv-calc-grid">
+                  <div class="field-group">
+                    <label>จ่ายเบี้ยมาแล้ว (ปี)</label>
+                    <input type="number" id="csv-years-paid" min="0" max="50" step="0.5" placeholder="เช่น 5" oninput="estimateCsvRpu()" />
+                  </div>
+                  <div class="field-group">
+                    <label>ระยะเวลาชำระเบี้ยทั้งหมด (ปี)</label>
+                    <input type="number" id="csv-pay-term" min="1" max="50" placeholder="เช่น 20" oninput="estimateCsvRpu()" />
+                  </div>
+                  <div class="field-group">
+                    <label>ระยะเวลาคุ้มครอง (ปี) <span class="optional-label">สำหรับสะสมทรัพย์</span></label>
+                    <input type="number" id="csv-policy-term" min="1" max="50" placeholder="เช่น 20" oninput="estimateCsvRpu()" />
+                  </div>
+                </div>
+                <div id="csvEstResult" class="csv-est-result"></div>
+                <div class="csv-calc-note">
+                  ⚠️ เป็นการประมาณการเท่านั้น — ควรตรวจสอบตารางมูลค่าเวนคืนจากกรมธรรม์จริง
+                </div>
               </div>
             </div>
             <div class="field-group" id="pPensionGroup" style="display:none">
@@ -571,7 +607,636 @@
 
       </div><!-- end result-column -->
     </div><!-- end two-col-layout -->
+
+    <!-- ── GROUP 4: MONTE CARLO SIMULATION ── -->
+    <section class="card">
+      <div class="card-header accent-purple">
+        <span class="card-icon">🎲</span>
+        <h2>Monte Carlo Simulation — จำลอง 1,000 สถานการณ์</h2>
+      </div>
+      <div class="card-body">
+        <div class="mc-controls">
+          <div class="field-group" style="max-width:260px">
+            <label>ส่วนเบี่ยงเบนผลตอบแทน (% ต่อปี)</label>
+            <div class="slider-row">
+              <input type="range" id="mc-stddev" min="1" max="8" value="3" step="0.5"
+                oninput="document.getElementById('mc-stddev-num').value=this.value; updateSliderColor(this)" />
+              <input type="number" id="mc-stddev-num" class="num-box" value="3" min="1" max="8" step="0.5"
+                oninput="document.getElementById('mc-stddev').value=this.value" />
+            </div>
+          </div>
+          <button class="btn btn-calculate" id="mc-run-btn" style="width:auto;padding:12px 28px;font-size:1rem" onclick="runMonteCarlo()">
+            🎲 เริ่มจำลอง
+          </button>
+        </div>
+        <div id="mc-result" class="mc-result-area">
+          <p class="tax-placeholder">กดปุ่ม "เริ่มจำลอง" เพื่อจำลองสถานการณ์เกษียณ 1,000 ครั้ง</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ── GROUP 4: INFLATION STRESS TEST ── -->
+    <section class="card">
+      <div class="card-header accent-orange">
+        <span class="card-icon">🌡️</span>
+        <h2>Inflation Stress Test — ทดสอบแผนกับอัตราเงินเฟ้อต่างๆ</h2>
+        <button class="btn-add-policy" style="background:var(--orange)" onclick="runInflationStressTest()">▶ คำนวณ</button>
+      </div>
+      <div class="card-body">
+        <p style="color:var(--text-muted);font-size:.85rem;margin-bottom:16px">
+          เปรียบเทียบผลกระทบของอัตราเงินเฟ้อ 2%, 3%, 5%, 7% ต่อแผนเกษียณของลูกค้า
+          (ใช้ข้อมูลจากหน้าแผนเกษียณ — กรอกข้อมูลและกดคำนวณก่อน)
+        </p>
+        <div id="ist-result">
+          <p class="tax-placeholder">กดปุ่ม "คำนวณ" เพื่อดูผลกระทบของเงินเฟ้อ</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ── GROUP 4: SSO SECTION 33 CALCULATOR ── -->
+    <section class="card">
+      <div class="card-header accent-teal">
+        <span class="card-icon">🏛️</span>
+        <h2>ประกันสังคม ม.33 — คำนวณบำนาญชราภาพ</h2>
+      </div>
+      <div class="card-body">
+        <div class="grid-2" style="max-width:600px;margin-bottom:16px">
+          <div class="field-group">
+            <label>อายุปัจจุบัน (ปี)</label>
+            <input type="number" id="sso33-age" min="20" max="60" value="35" placeholder="35"
+              oninput="calcSSO33()" />
+          </div>
+          <div class="field-group">
+            <label>จำนวนปีที่สมทบ ม.33</label>
+            <input type="number" id="sso33-years" min="0" max="40" value="10" step="0.5" placeholder="10"
+              oninput="calcSSO33()" />
+          </div>
+          <div class="field-group">
+            <label>เงินเดือนเฉลี่ย (บาท, สูงสุด 15,000)</label>
+            <div class="input-prefix"><span class="prefix">฿</span>
+              <input type="number" id="sso33-wage" min="0" max="15000" value="15000" step="500"
+                oninput="calcSSO33()" />
+            </div>
+          </div>
+        </div>
+        <div id="sso33-result">
+          <p class="tax-placeholder">กรอกข้อมูลเพื่อดูสิทธิ์บำนาญ ม.33</p>
+        </div>
+        <div class="feat-formula" style="margin-top:12px">
+          <strong>หลักเกณฑ์:</strong> ต้องสมทบครบ 180 เดือน (15 ปี) | บำนาญ = 20% + 1.5% ทุกปีที่เกิน 15 ปี<br>
+          ฐานเงินเดือนคำนวณสูงสุด 15,000 บาท | บำนาญสูงสุด 7,500 บาท/เดือน (50% × 15,000)
+        </div>
+      </div>
+    </section>
+
   </main>
+  </div><!-- end module-retirement -->
+
+  <!-- ═══ MODULE: INSURANCE NEEDS ANALYSIS ═══ -->
+  <div id="module-insurance" class="module-section" style="display:none">
+    <main class="main-container">
+
+      <div class="module-header-bar">
+        <h1 class="module-title">🛡️ วิเคราะห์ความต้องการประกัน</h1>
+        <p class="module-desc">คำนวณวงเงินประกันที่เหมาะสมสำหรับลูกค้า ครอบคลุม ชีวิต ทุพพลภาพ และโรคร้ายแรง</p>
+      </div>
+
+      <div class="two-col-layout">
+        <!-- LEFT: Life Needs -->
+        <section class="card">
+          <div class="card-header accent-blue">
+            <span class="card-icon">💀</span>
+            <h2>Life Needs Analysis — ทุนประกันชีวิตที่ควรมี</h2>
+          </div>
+          <div class="card-body">
+            <div class="grid-2">
+              <div class="field-group">
+                <label>รายได้ต่อเดือน (บาท)</label>
+                <div class="input-prefix"><span class="prefix">฿</span>
+                  <input type="number" id="ln-income" min="0" step="1000" placeholder="50,000" oninput="calcLifeNeeds()" />
+                </div>
+              </div>
+              <div class="field-group">
+                <label>ปีที่ต้องการทดแทนรายได้</label>
+                <input type="number" id="ln-years" min="1" max="40" value="10" oninput="calcLifeNeeds()" />
+              </div>
+              <div class="field-group">
+                <label>หนี้สินคงเหลือทั้งหมด (บาท)</label>
+                <div class="input-prefix"><span class="prefix">฿</span>
+                  <input type="number" id="ln-debt" min="0" step="10000" placeholder="0" oninput="calcLifeNeeds()" />
+                </div>
+              </div>
+              <div class="field-group">
+                <label>ทุนการศึกษาบุตร (บาท)</label>
+                <div class="input-prefix"><span class="prefix">฿</span>
+                  <input type="number" id="ln-education" min="0" step="10000" placeholder="0" oninput="calcLifeNeeds()" />
+                </div>
+              </div>
+              <div class="field-group">
+                <label>ทุนประกันชีวิตที่มีอยู่แล้ว (บาท)</label>
+                <div class="input-prefix"><span class="prefix">฿</span>
+                  <input type="number" id="ln-existing" min="0" step="100000" placeholder="0" oninput="calcLifeNeeds()" />
+                </div>
+              </div>
+            </div>
+            <div id="ln-result" style="margin-top:16px">
+              <p class="tax-placeholder">กรอกข้อมูลเพื่อดูผลการวิเคราะห์</p>
+            </div>
+          </div>
+        </section>
+
+        <!-- RIGHT: Income Protection + CI Needs -->
+        <div style="display:flex;flex-direction:column;gap:20px">
+
+          <!-- Income Protection -->
+          <section class="card">
+            <div class="card-header accent-green">
+              <span class="card-icon">🦽</span>
+              <h2>Income Protection — ป้องกันรายได้กรณีทุพพลภาพ</h2>
+            </div>
+            <div class="card-body">
+              <div class="grid-2">
+                <div class="field-group">
+                  <label>รายได้ต่อเดือน (บาท)</label>
+                  <div class="input-prefix"><span class="prefix">฿</span>
+                    <input type="number" id="ip-income" min="0" step="1000" placeholder="50,000" oninput="calcIncomeProtection()" />
+                  </div>
+                </div>
+                <div class="field-group">
+                  <label>% รายได้ที่ต้องการคุ้มครอง</label>
+                  <div class="slider-row">
+                    <input type="range" id="ip-protect-pct" min="50" max="100" value="70" step="5"
+                      oninput="document.getElementById('ip-protect-num').value=this.value;calcIncomeProtection()" />
+                    <input type="number" id="ip-protect-num" class="num-box" value="70"
+                      oninput="document.getElementById('ip-protect-pct').value=this.value;calcIncomeProtection()" />
+                  </div>
+                </div>
+                <div class="field-group">
+                  <label>อายุปัจจุบัน</label>
+                  <input type="number" id="ip-current-age" min="20" max="65" value="35" oninput="calcIncomeProtection()" />
+                </div>
+                <div class="field-group">
+                  <label>อายุเกษียณที่ต้องการ</label>
+                  <input type="number" id="ip-retire-age" min="45" max="70" value="60" oninput="calcIncomeProtection()" />
+                </div>
+                <div class="field-group">
+                  <label>ระยะรับผลประโยชน์ต่อครั้ง (ปี)</label>
+                  <input type="number" id="ip-benefit-period" min="1" max="10" value="2" oninput="calcIncomeProtection()" />
+                </div>
+              </div>
+              <div id="ip-result" style="margin-top:16px">
+                <p class="tax-placeholder">กรอกข้อมูลเพื่อดูผลการวิเคราะห์</p>
+              </div>
+            </div>
+          </section>
+
+          <!-- CI Needs -->
+          <section class="card">
+            <div class="card-header accent-orange">
+              <span class="card-icon">💊</span>
+              <h2>CI Needs — วงเงินโรคร้ายแรงที่ควรมี</h2>
+            </div>
+            <div class="card-body">
+              <div class="grid-2">
+                <div class="field-group">
+                  <label>รายได้ต่อเดือน (บาท)</label>
+                  <div class="input-prefix"><span class="prefix">฿</span>
+                    <input type="number" id="ci-income" min="0" step="1000" placeholder="50,000" oninput="calcCINeeds()" />
+                  </div>
+                </div>
+                <div class="field-group">
+                  <label>อายุปัจจุบัน (ปี)</label>
+                  <input type="number" id="ci-age" min="20" max="65" value="35" oninput="calcCINeeds()" />
+                </div>
+                <div class="field-group">
+                  <label>วงเงิน CI ที่มีอยู่แล้ว (บาท)</label>
+                  <div class="input-prefix"><span class="prefix">฿</span>
+                    <input type="number" id="ci-existing" min="0" step="100000" placeholder="0" oninput="calcCINeeds()" />
+                  </div>
+                </div>
+              </div>
+              <div id="ci-result" style="margin-top:16px">
+                <p class="tax-placeholder">กรอกข้อมูลเพื่อดูผลการวิเคราะห์</p>
+              </div>
+            </div>
+          </section>
+
+        </div><!-- end right col -->
+      </div>
+
+    </main>
+  </div><!-- end module-insurance -->
+
+  <!-- ═══ MODULE: GOAL-BASED PLANNING ═══ -->
+  <div id="module-goals" class="module-section" style="display:none">
+    <main class="main-container">
+
+      <div class="module-header-bar">
+        <h1 class="module-title">🎯 เป้าหมายการเงิน</h1>
+        <p class="module-desc">วางแผนออมเพื่อบรรลุเป้าหมายทางการเงิน ทั้งการศึกษาบุตร บ้าน/รถ และกองทุนฉุกเฉิน</p>
+      </div>
+
+      <div class="goals-grid">
+
+        <!-- 2a. Child Education Savings -->
+        <section class="card">
+          <div class="card-header accent-blue">
+            <span class="card-icon">🎓</span>
+            <h2>แผนออมเพื่อการศึกษาบุตร</h2>
+          </div>
+          <div class="card-body">
+            <div class="grid-2">
+              <div class="field-group">
+                <label>อายุลูกปัจจุบัน (ปี)</label>
+                <input type="number" id="ed-child-age" min="0" max="17" value="5" oninput="calcEducationSavings()" />
+              </div>
+              <div class="field-group">
+                <label>อายุที่เข้ามหาวิทยาลัย (ปี)</label>
+                <input type="number" id="ed-univ-age" min="15" max="25" value="18" oninput="calcEducationSavings()" />
+              </div>
+              <div class="field-group">
+                <label>ค่าเล่าเรียนมหาลัยทั้งหมด (ราคาปัจจุบัน)</label>
+                <div class="input-prefix"><span class="prefix">฿</span>
+                  <input type="number" id="ed-target" min="0" step="100000" value="1000000" oninput="calcEducationSavings()" />
+                </div>
+              </div>
+              <div class="field-group">
+                <label>เงินออมเพื่อการศึกษาที่มีอยู่แล้ว (บาท)</label>
+                <div class="input-prefix"><span class="prefix">฿</span>
+                  <input type="number" id="ed-current" min="0" step="10000" value="0" oninput="calcEducationSavings()" />
+                </div>
+              </div>
+              <div class="field-group">
+                <label>เงินเฟ้อค่าการศึกษา (% ต่อปี)</label>
+                <div class="slider-row">
+                  <input type="range" id="ed-inflation" min="2" max="10" value="5" step="0.5"
+                    oninput="document.getElementById('ed-inf-num').value=this.value;calcEducationSavings()" />
+                  <input type="number" id="ed-inf-num" class="num-box" value="5"
+                    oninput="document.getElementById('ed-inflation').value=this.value;calcEducationSavings()" />
+                </div>
+              </div>
+              <div class="field-group">
+                <label>ผลตอบแทนการลงทุน (% ต่อปี)</label>
+                <div class="slider-row">
+                  <input type="range" id="ed-return" min="1" max="12" value="5" step="0.5"
+                    oninput="document.getElementById('ed-ret-num').value=this.value;calcEducationSavings()" />
+                  <input type="number" id="ed-ret-num" class="num-box" value="5"
+                    oninput="document.getElementById('ed-return').value=this.value;calcEducationSavings()" />
+                </div>
+              </div>
+            </div>
+            <div id="ed-result" style="margin-top:16px">
+              <p class="tax-placeholder">กรอกข้อมูลเพื่อดูผลการวิเคราะห์</p>
+            </div>
+          </div>
+        </section>
+
+        <!-- 2b. Goal FV Calculator -->
+        <section class="card">
+          <div class="card-header accent-gold">
+            <span class="card-icon">🏠</span>
+            <h2>แผนซื้อบ้าน / รถ / เป้าหมายอื่นๆ</h2>
+          </div>
+          <div class="card-body">
+            <div class="grid-2">
+              <div class="field-group">
+                <label>ชื่อเป้าหมาย</label>
+                <input type="text" id="gf-name" placeholder="เช่น บ้าน, รถ, ท่องเที่ยว" oninput="calcGoalFV()" />
+              </div>
+              <div class="field-group">
+                <label>มูลค่าเป้าหมาย (ราคาปัจจุบัน)</label>
+                <div class="input-prefix"><span class="prefix">฿</span>
+                  <input type="number" id="gf-target" min="0" step="10000" value="3000000" oninput="calcGoalFV()" />
+                </div>
+              </div>
+              <div class="field-group">
+                <label>ระยะเวลาที่ต้องการ (ปี)</label>
+                <input type="number" id="gf-years" min="1" max="30" value="5" oninput="calcGoalFV()" />
+              </div>
+              <div class="field-group">
+                <label>เงินออมสะสมที่มีอยู่ (บาท)</label>
+                <div class="input-prefix"><span class="prefix">฿</span>
+                  <input type="number" id="gf-current" min="0" step="10000" value="0" oninput="calcGoalFV()" />
+                </div>
+              </div>
+              <div class="field-group">
+                <label>อัตราเงินเฟ้อ (% ต่อปี)</label>
+                <div class="slider-row">
+                  <input type="range" id="gf-inflation" min="0" max="8" value="3" step="0.5"
+                    oninput="document.getElementById('gf-inf-num').value=this.value;calcGoalFV()" />
+                  <input type="number" id="gf-inf-num" class="num-box" value="3"
+                    oninput="document.getElementById('gf-inflation').value=this.value;calcGoalFV()" />
+                </div>
+              </div>
+              <div class="field-group">
+                <label>ผลตอบแทนการลงทุน (% ต่อปี)</label>
+                <div class="slider-row">
+                  <input type="range" id="gf-return" min="1" max="12" value="5" step="0.5"
+                    oninput="document.getElementById('gf-ret-num').value=this.value;calcGoalFV()" />
+                  <input type="number" id="gf-ret-num" class="num-box" value="5"
+                    oninput="document.getElementById('gf-return').value=this.value;calcGoalFV()" />
+                </div>
+              </div>
+            </div>
+            <div id="gf-result" style="margin-top:16px">
+              <p class="tax-placeholder">กรอกข้อมูลเพื่อดูผลการวิเคราะห์</p>
+            </div>
+          </div>
+        </section>
+
+        <!-- 2c. Emergency Fund -->
+        <section class="card">
+          <div class="card-header accent-teal">
+            <span class="card-icon">🆘</span>
+            <h2>กองทุนฉุกเฉิน — ควรมีเท่าไหร่?</h2>
+          </div>
+          <div class="card-body">
+            <div class="grid-2">
+              <div class="field-group">
+                <label>ค่าใช้จ่ายต่อเดือน (บาท)</label>
+                <div class="input-prefix"><span class="prefix">฿</span>
+                  <input type="number" id="ef-expenses" min="0" step="1000" placeholder="30,000" oninput="calcEmergencyFund()" />
+                </div>
+              </div>
+              <div class="field-group">
+                <label>เงินสำรองฉุกเฉินที่มีอยู่แล้ว (บาท)</label>
+                <div class="input-prefix"><span class="prefix">฿</span>
+                  <input type="number" id="ef-current" min="0" step="10000" value="0" oninput="calcEmergencyFund()" />
+                </div>
+              </div>
+              <div class="field-group">
+                <label>เป้าหมายกองทุนฉุกเฉิน</label>
+                <select id="ef-months" onchange="calcEmergencyFund()">
+                  <option value="3">3 เดือน (ขั้นต่ำ)</option>
+                  <option value="6" selected>6 เดือน (แนะนำ)</option>
+                  <option value="12">12 เดือน (ดีมาก)</option>
+                </select>
+              </div>
+            </div>
+            <div id="ef-result" style="margin-top:16px">
+              <p class="tax-placeholder">กรอกข้อมูลเพื่อดูผลการวิเคราะห์</p>
+            </div>
+          </div>
+        </section>
+
+      </div><!-- end goals-grid -->
+
+    </main>
+  </div><!-- end module-goals -->
+
+  <!-- ═══ MODULE: FINANCIAL HEALTH ═══ -->
+  <div id="module-health" class="module-section" style="display:none">
+    <main class="main-container">
+
+      <div class="module-header-bar">
+        <h1 class="module-title">📊 สุขภาพการเงิน</h1>
+        <p class="module-desc">ภาพรวมสินทรัพย์ หนี้สิน กระแสเงินสด คะแนนสุขภาพการเงิน และแผนชำระหนี้</p>
+      </div>
+
+      <div class="two-col-layout">
+
+        <!-- LEFT: Net Worth + Cash Flow -->
+        <div style="display:flex;flex-direction:column;gap:20px">
+
+          <!-- Net Worth -->
+          <section class="card">
+            <div class="card-header accent-green">
+              <span class="card-icon">💎</span>
+              <h2>Net Worth — สินทรัพย์สุทธิ</h2>
+            </div>
+            <div class="card-body">
+              <div class="nw-section-label">💰 สินทรัพย์</div>
+              <div class="grid-2">
+                <div class="field-group">
+                  <label>เงินสด / เงินฝาก</label>
+                  <div class="input-prefix"><span class="prefix">฿</span>
+                    <input type="number" id="nw-cash" min="0" step="10000" placeholder="0" oninput="calcNetWorth()" />
+                  </div>
+                </div>
+                <div class="field-group">
+                  <label>หุ้น / กองทุน / ลงทุน</label>
+                  <div class="input-prefix"><span class="prefix">฿</span>
+                    <input type="number" id="nw-invest" min="0" step="10000" placeholder="0" oninput="calcNetWorth()" />
+                  </div>
+                </div>
+                <div class="field-group">
+                  <label>อสังหาริมทรัพย์ (มูลค่าตลาด)</label>
+                  <div class="input-prefix"><span class="prefix">฿</span>
+                    <input type="number" id="nw-property" min="0" step="10000" placeholder="0" oninput="calcNetWorth()" />
+                  </div>
+                </div>
+                <div class="field-group">
+                  <label>ยานพาหนะ (มูลค่าปัจจุบัน)</label>
+                  <div class="input-prefix"><span class="prefix">฿</span>
+                    <input type="number" id="nw-vehicle" min="0" step="10000" placeholder="0" oninput="calcNetWorth()" />
+                  </div>
+                </div>
+                <div class="field-group">
+                  <label>สินทรัพย์อื่นๆ</label>
+                  <div class="input-prefix"><span class="prefix">฿</span>
+                    <input type="number" id="nw-other-assets" min="0" step="10000" placeholder="0" oninput="calcNetWorth()" />
+                  </div>
+                </div>
+              </div>
+              <div class="nw-section-label" style="margin-top:16px">🔴 หนี้สิน</div>
+              <div class="grid-2">
+                <div class="field-group">
+                  <label>สินเชื่อบ้าน (ยอดคงเหลือ)</label>
+                  <div class="input-prefix"><span class="prefix">฿</span>
+                    <input type="number" id="nw-mortgage" min="0" step="10000" placeholder="0" oninput="calcNetWorth()" />
+                  </div>
+                </div>
+                <div class="field-group">
+                  <label>สินเชื่อรถ (ยอดคงเหลือ)</label>
+                  <div class="input-prefix"><span class="prefix">฿</span>
+                    <input type="number" id="nw-carloan" min="0" step="10000" placeholder="0" oninput="calcNetWorth()" />
+                  </div>
+                </div>
+                <div class="field-group">
+                  <label>สินเชื่อส่วนบุคคล</label>
+                  <div class="input-prefix"><span class="prefix">฿</span>
+                    <input type="number" id="nw-personal" min="0" step="10000" placeholder="0" oninput="calcNetWorth()" />
+                  </div>
+                </div>
+                <div class="field-group">
+                  <label>บัตรเครดิต</label>
+                  <div class="input-prefix"><span class="prefix">฿</span>
+                    <input type="number" id="nw-cc" min="0" step="1000" placeholder="0" oninput="calcNetWorth()" />
+                  </div>
+                </div>
+                <div class="field-group">
+                  <label>หนี้อื่นๆ</label>
+                  <div class="input-prefix"><span class="prefix">฿</span>
+                    <input type="number" id="nw-other-debt" min="0" step="10000" placeholder="0" oninput="calcNetWorth()" />
+                  </div>
+                </div>
+              </div>
+              <div id="nw-result" style="margin-top:16px">
+                <p class="tax-placeholder">กรอกข้อมูลเพื่อดูผลการวิเคราะห์</p>
+              </div>
+            </div>
+          </section>
+
+          <!-- Cash Flow -->
+          <section class="card">
+            <div class="card-header accent-purple">
+              <span class="card-icon">💸</span>
+              <h2>Cash Flow Analysis — วิเคราะห์กระแสเงินสด</h2>
+            </div>
+            <div class="card-body">
+              <div class="nw-section-label">💚 รายรับ</div>
+              <div class="grid-2">
+                <div class="field-group">
+                  <label>เงินเดือน / รายได้หลัก</label>
+                  <div class="input-prefix"><span class="prefix">฿</span>
+                    <input type="number" id="cf-salary" min="0" step="1000" placeholder="0" oninput="calcCashFlow()" />
+                  </div>
+                </div>
+                <div class="field-group">
+                  <label>โบนัส / รายได้พิเศษ (ต่อปี)</label>
+                  <div class="input-prefix"><span class="prefix">฿</span>
+                    <input type="number" id="cf-bonus" min="0" step="1000" placeholder="0" oninput="calcCashFlow()" />
+                  </div>
+                </div>
+                <div class="field-group">
+                  <label>รายได้อื่นๆ ต่อเดือน</label>
+                  <div class="input-prefix"><span class="prefix">฿</span>
+                    <input type="number" id="cf-other-inc" min="0" step="500" placeholder="0" oninput="calcCashFlow()" />
+                  </div>
+                </div>
+              </div>
+              <div class="nw-section-label" style="margin-top:12px">🔴 รายจ่าย</div>
+              <div class="grid-2">
+                <div class="field-group">
+                  <label>ที่พักอาศัย (เช่า/ผ่อนบ้าน)</label>
+                  <div class="input-prefix"><span class="prefix">฿</span>
+                    <input type="number" id="cf-housing" min="0" step="500" placeholder="0" oninput="calcCashFlow()" />
+                  </div>
+                </div>
+                <div class="field-group">
+                  <label>อาหาร / ของใช้</label>
+                  <div class="input-prefix"><span class="prefix">฿</span>
+                    <input type="number" id="cf-food" min="0" step="500" placeholder="0" oninput="calcCashFlow()" />
+                  </div>
+                </div>
+                <div class="field-group">
+                  <label>การเดินทาง / น้ำมัน</label>
+                  <div class="input-prefix"><span class="prefix">฿</span>
+                    <input type="number" id="cf-transport" min="0" step="500" placeholder="0" oninput="calcCashFlow()" />
+                  </div>
+                </div>
+                <div class="field-group">
+                  <label>สาธารณูปโภค / มือถือ</label>
+                  <div class="input-prefix"><span class="prefix">฿</span>
+                    <input type="number" id="cf-utilities" min="0" step="200" placeholder="0" oninput="calcCashFlow()" />
+                  </div>
+                </div>
+                <div class="field-group">
+                  <label>เบี้ยประกันทั้งหมด</label>
+                  <div class="input-prefix"><span class="prefix">฿</span>
+                    <input type="number" id="cf-insurance" min="0" step="500" placeholder="0" oninput="calcCashFlow()" />
+                  </div>
+                </div>
+                <div class="field-group">
+                  <label>บันเทิง / ท่องเที่ยว</label>
+                  <div class="input-prefix"><span class="prefix">฿</span>
+                    <input type="number" id="cf-entertainment" min="0" step="500" placeholder="0" oninput="calcCashFlow()" />
+                  </div>
+                </div>
+                <div class="field-group">
+                  <label>อื่นๆ</label>
+                  <div class="input-prefix"><span class="prefix">฿</span>
+                    <input type="number" id="cf-other-exp" min="0" step="500" placeholder="0" oninput="calcCashFlow()" />
+                  </div>
+                </div>
+              </div>
+              <div id="cf-result" style="margin-top:16px">
+                <p class="tax-placeholder">กรอกข้อมูลเพื่อดูผลการวิเคราะห์</p>
+              </div>
+            </div>
+          </section>
+
+        </div><!-- end left col -->
+
+        <!-- RIGHT: Health Score + Debt Payoff -->
+        <div style="display:flex;flex-direction:column;gap:20px">
+
+          <!-- Financial Health Score -->
+          <section class="card">
+            <div class="card-header accent-teal">
+              <span class="card-icon">❤️</span>
+              <h2>Financial Health Score — คะแนนสุขภาพการเงิน</h2>
+            </div>
+            <div class="card-body">
+              <p style="color:var(--text-muted);font-size:.85rem;margin-bottom:16px">
+                คะแนนคำนวณจากข้อมูลในหน้าแผนเกษียณ + หน้านี้ (กองทุนฉุกเฉิน, กระแสเงินสด, หนี้สิน)
+              </p>
+              <button class="btn btn-calculate" onclick="calcHealthScore()" style="margin-bottom:16px">
+                ❤️ คำนวณคะแนนสุขภาพการเงิน
+              </button>
+              <div id="hs-result">
+                <p class="tax-placeholder">กดปุ่มเพื่อดูคะแนนสุขภาพการเงิน</p>
+              </div>
+            </div>
+          </section>
+
+          <!-- Debt Payoff Planner -->
+          <section class="card">
+            <div class="card-header accent-orange">
+              <span class="card-icon">🔥</span>
+              <h2>Debt Payoff Planner — แผนชำระหนี้ Snowball / Avalanche</h2>
+            </div>
+            <div class="card-body">
+              <!-- Add Debt Form -->
+              <div class="dp-add-form">
+                <div class="grid-2">
+                  <div class="field-group">
+                    <label>ชื่อหนี้</label>
+                    <input type="text" id="dp-name" placeholder="เช่น บ้าน, รถ, บัตรเครดิต" />
+                  </div>
+                  <div class="field-group">
+                    <label>ยอดหนี้คงเหลือ (บาท)</label>
+                    <div class="input-prefix"><span class="prefix">฿</span>
+                      <input type="number" id="dp-balance" min="0" step="1000" placeholder="0" />
+                    </div>
+                  </div>
+                  <div class="field-group">
+                    <label>ดอกเบี้ย (% ต่อปี)</label>
+                    <input type="number" id="dp-rate" min="0" max="50" step="0.5" placeholder="เช่น 5.5" />
+                  </div>
+                  <div class="field-group">
+                    <label>ผ่อนขั้นต่ำ / เดือน (บาท)</label>
+                    <div class="input-prefix"><span class="prefix">฿</span>
+                      <input type="number" id="dp-min" min="0" step="100" placeholder="0" />
+                    </div>
+                  </div>
+                </div>
+                <button class="btn btn-primary" onclick="addDebt()">➕ เพิ่มหนี้</button>
+              </div>
+
+              <div id="dp-debt-list" style="margin:16px 0">
+                <div class="dp-empty">ยังไม่มีหนี้ที่บันทึกไว้</div>
+              </div>
+
+              <div class="field-group" style="max-width:280px">
+                <label>เงินที่จ่ายเพิ่มได้ต่อเดือน (บาท)</label>
+                <div class="input-prefix"><span class="prefix">฿</span>
+                  <input type="number" id="dp-extra" min="0" step="500" value="0" placeholder="0" />
+                </div>
+              </div>
+
+              <button class="btn btn-calculate" onclick="calcDebtPayoff()" style="margin-bottom:16px">
+                🔥 คำนวณแผนชำระหนี้
+              </button>
+              <div id="dp-result"></div>
+            </div>
+          </section>
+
+        </div><!-- end right col -->
+      </div><!-- end two-col-layout -->
+
+    </main>
+  </div><!-- end module-health -->
 
   <footer class="footer">
     <p>⚠️ ผลการคำนวณนี้เป็นการประมาณการเพื่อการวางแผนเท่านั้น ไม่ถือเป็นคำแนะนำทางการเงินอย่างเป็นทางการ</p>
@@ -581,6 +1246,7 @@
   <script src="policy.js?v=2"></script>
   <script src="clients.js?v=2"></script>
   <script src="app.js?v=2"></script>
+  <script src="features.js?v=2"></script>
   <script>
     // Register Service Worker
     if ('serviceWorker' in navigator) {
