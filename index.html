@@ -1,0 +1,593 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>เครื่องคำนวณแผนเกษียณ | Insurance Retirement Planner</title>
+
+  <!-- PWA -->
+  <link rel="manifest" href="manifest.json" />
+  <meta name="theme-color" content="#1a56db" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="RetireSmart" />
+
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <!-- HEADER -->
+  <header class="header">
+    <div class="header-inner">
+      <div class="header-logo">
+        <div class="logo-icon">🛡️</div>
+        <div>
+          <div class="logo-title">RetireSmart</div>
+          <div class="logo-subtitle">เครื่องมือวางแผนเกษียณสำหรับตัวแทนประกัน</div>
+        </div>
+      </div>
+      <div class="header-actions">
+        <button class="btn btn-share" onclick="generateShareLink()" title="แชร์ลิงก์">🔗 แชร์</button>
+        <button class="btn btn-outline" onclick="resetForm()">🔄 เริ่มใหม่</button>
+        <button class="btn btn-primary" onclick="window.print()">🖨️ พิมพ์รายงาน</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- CLIENT MANAGER BAR -->
+  <div class="client-bar">
+    <div class="client-bar-inner">
+      <div class="client-bar-left">
+        <span class="client-bar-icon">👥</span>
+        <span class="client-bar-label">ลูกค้าปัจจุบัน:</span>
+        <span class="client-bar-name" id="currentClientName">ยังไม่ได้บันทึก</span>
+      </div>
+      <div class="client-bar-right">
+        <button class="cbtn cbtn-save" onclick="saveCurrentClient()">💾 บันทึก</button>
+        <button class="cbtn cbtn-new" onclick="newClient()">📄 ใหม่</button>
+        <div class="client-dropdown-wrap" id="clientDropdown">
+          <button class="cbtn cbtn-list" onclick="toggleClientList()">📂 รายชื่อ ▾</button>
+          <div class="client-dropdown-list" id="clientDropdownList"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <main class="main-container">
+
+    <!-- AGENT INFO CARD -->
+    <section class="card agent-card">
+      <div class="card-header accent-blue">
+        <span class="card-icon">👤</span>
+        <h2>ข้อมูลตัวแทนและลูกค้า</h2>
+      </div>
+      <div class="card-body">
+        <div class="grid-2">
+          <div class="field-group">
+            <label>ชื่อตัวแทน</label>
+            <input type="text" id="agentName" placeholder="ระบุชื่อตัวแทน" oninput="triggerAutoSave()" />
+          </div>
+          <div class="field-group">
+            <label>รหัสตัวแทน</label>
+            <input type="text" id="agentCode" placeholder="รหัสตัวแทน" oninput="triggerAutoSave()" />
+          </div>
+          <div class="field-group">
+            <label>ชื่อลูกค้า</label>
+            <input type="text" id="clientName" placeholder="ระบุชื่อลูกค้า" oninput="triggerAutoSave()" />
+          </div>
+          <div class="field-group">
+            <label>วันที่จัดทำ</label>
+            <input type="date" id="reportDate" oninput="triggerAutoSave()" />
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ══════════════════════════════════════════════
+         POLICY REVIEW SECTION
+         ══════════════════════════════════════════════ -->
+    <section class="card policy-section" id="policySection">
+      <div class="card-header accent-gold">
+        <span class="card-icon">📋</span>
+        <h2>รีวิวกรมธรรม์ที่มีอยู่</h2>
+        <span class="policy-count-badge" id="policyCountBadge">ยังไม่มีกรมธรรม์</span>
+        <button class="btn btn-add-policy" onclick="toggleAddPolicyForm()">➕ เพิ่มกรมธรรม์</button>
+      </div>
+
+      <!-- ─ Add / Edit Form ─ -->
+      <div id="addPolicyForm" class="add-policy-form" style="display:none">
+        <div class="policy-form-inner">
+          <div class="policy-form-title" id="policyFormTitle">📝 เพิ่มกรมธรรม์ใหม่</div>
+          <div class="policy-form-grid">
+            <div class="field-group">
+              <label>ประเภทกรมธรรม์ *</label>
+              <select id="pType" onchange="onPolicyTypeChange()">
+                <option value="">-- เลือกประเภท --</option>
+                <option value="whole-life">🛡️ ประกันชีวิตตลอดชีพ</option>
+                <option value="endowment">💎 ประกันสะสมทรัพย์</option>
+                <option value="annuity">🏦 ประกันบำนาญ</option>
+                <option value="health">🏥 ประกันสุขภาพ</option>
+                <option value="ulip">📈 ประกันชีวิตควบการลงทุน (ULIP)</option>
+                <option value="ci">💊 ประกันโรคร้ายแรง (CI)</option>
+                <option value="accident">🚑 ประกันอุบัติเหตุ</option>
+              </select>
+            </div>
+            <div class="field-group">
+              <label>ชื่อแบบประกัน *</label>
+              <input type="text" id="pName" placeholder="เช่น Happy Life 20/10" />
+            </div>
+            <div class="field-group">
+              <label>บริษัทประกัน</label>
+              <input type="text" id="pCompany" placeholder="เช่น AIA, MTL, Krungthai-AXA" />
+            </div>
+            <div class="field-group">
+              <label>เบี้ยประกัน / เดือน (บาท)</label>
+              <div class="input-prefix"><span class="prefix">฿</span>
+                <input type="number" id="pPremium" min="0" step="100" placeholder="0" />
+              </div>
+            </div>
+            <div class="field-group">
+              <label>ทุนประกัน / วงเงินคุ้มครอง (บาท)</label>
+              <div class="input-prefix"><span class="prefix">฿</span>
+                <input type="number" id="pSumInsured" min="0" step="10000" placeholder="0" />
+              </div>
+            </div>
+            <div class="field-group" id="pCashValueGroup" style="display:none">
+              <label>มูลค่าเวนคืนปัจจุบัน (บาท)</label>
+              <div class="input-prefix"><span class="prefix">฿</span>
+                <input type="number" id="pCashValue" min="0" step="1000" placeholder="0" />
+              </div>
+            </div>
+            <div class="field-group" id="pPensionGroup" style="display:none">
+              <label>เงินบำนาญ / เดือน (บาท)</label>
+              <div class="input-prefix"><span class="prefix">฿</span>
+                <input type="number" id="pPension" min="0" step="500" placeholder="0" />
+              </div>
+            </div>
+            <div class="field-group" id="pPensionAgeGroup" style="display:none">
+              <label>อายุที่เริ่มรับบำนาญ (ปี)</label>
+              <input type="number" id="pPensionAge" min="45" max="80" placeholder="60" />
+            </div>
+            <div class="field-group">
+              <label>ปีที่ครบกำหนด (พ.ศ.) <span class="optional-label">ไม่บังคับ</span></label>
+              <input type="number" id="pMaturityYear" min="2025" max="2090" placeholder="เช่น 2050" />
+            </div>
+            <div class="field-group">
+              <label>สถานะกรมธรรม์</label>
+              <select id="pStatus">
+                <option value="active">✅ มีผลบังคับ</option>
+                <option value="lapsed">⚠️ ขาดอายุ</option>
+                <option value="paid-up">💤 Paid-up (ชำระครบ)</option>
+              </select>
+            </div>
+          </div>
+          <div class="policy-form-actions">
+            <button class="btn btn-save-policy" onclick="savePolicy()">💾 บันทึกกรมธรรม์</button>
+            <button class="btn btn-cancel-policy" onclick="cancelAddPolicy()">ยกเลิก</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- ─ Policy List ─ -->
+      <div class="policy-list-wrapper">
+        <div class="policy-empty" id="policyEmpty">
+          <div class="empty-icon">📋</div>
+          <p>ยังไม่มีกรมธรรม์ที่บันทึกไว้</p>
+          <p class="empty-sub">กดปุ่ม "เพิ่มกรมธรรม์" เพื่อเพิ่มกรมธรรม์ที่ลูกค้ามีอยู่</p>
+        </div>
+        <div class="policy-cards" id="policyCards"></div>
+      </div>
+
+      <!-- ─ Policy Analysis Summary ─ -->
+      <div class="policy-analysis" id="policyAnalysis" style="display:none">
+        <div class="analysis-header-bar">
+          <span class="analysis-bar-title">📊 สรุปกรมธรรม์ทั้งหมด</span>
+          <span class="analysis-bar-note">ข้อมูลเหล่านี้จะถูกรวมเข้าในแผนเกษียณโดยอัตโนมัติ</span>
+        </div>
+        <div class="analysis-stats-grid">
+          <div class="analysis-stat-card">
+            <div class="asc-icon">💸</div>
+            <div class="asc-label">เบี้ยรวม / เดือน</div>
+            <div class="asc-value" id="anTotalPremium">฿0</div>
+            <div class="asc-note" id="anPremiumPct"></div>
+          </div>
+          <div class="analysis-stat-card">
+            <div class="asc-icon">🛡️</div>
+            <div class="asc-label">ทุนประกันชีวิตรวม</div>
+            <div class="asc-value" id="anTotalCover">฿0</div>
+            <div class="asc-note" id="anCoverRating"></div>
+          </div>
+          <div class="analysis-stat-card plan-contrib">
+            <div class="asc-icon">💰</div>
+            <div class="asc-label">มูลค่าเวนคืนรวม</div>
+            <div class="asc-value" id="anTotalCash">฿0</div>
+            <div class="asc-note">→ รวมเข้าแผนเป็นเงินออม</div>
+          </div>
+          <div class="analysis-stat-card plan-contrib">
+            <div class="asc-icon">🏦</div>
+            <div class="asc-label">เงินบำนาญรวม / เดือน</div>
+            <div class="asc-value" id="anTotalPension">฿0</div>
+            <div class="asc-note">→ รวมเข้าแผนเป็นรายได้</div>
+          </div>
+        </div>
+        <div class="analysis-ratings" id="analysisRatings"></div>
+      </div>
+    </section>
+
+    <div class="two-col-layout">
+      <!-- LEFT COLUMN: INPUTS -->
+      <div class="input-column">
+
+        <!-- PERSONAL INFO -->
+        <section class="card">
+          <div class="card-header accent-green">
+            <span class="card-icon">🧑</span>
+            <h2>ข้อมูลส่วนตัว</h2>
+          </div>
+          <div class="card-body">
+            <div class="field-group">
+              <label>อายุปัจจุบัน (ปี)</label>
+              <div class="slider-row">
+                <input type="range" id="currentAge" min="20" max="65" value="35" oninput="syncInput('currentAge','currentAgeNum')" />
+                <input type="number" id="currentAgeNum" class="num-box" min="20" max="65" value="35" oninput="syncSlider('currentAgeNum','currentAge')" />
+              </div>
+            </div>
+            <div class="field-group">
+              <label>อายุที่ต้องการเกษียณ (ปี)</label>
+              <div class="slider-row">
+                <input type="range" id="retireAge" min="45" max="70" value="60" oninput="syncInput('retireAge','retireAgeNum')" />
+                <input type="number" id="retireAgeNum" class="num-box" min="45" max="70" value="60" oninput="syncSlider('retireAgeNum','retireAge')" />
+              </div>
+            </div>
+            <div class="field-group">
+              <label>อายุขัยที่คาดการณ์ (ปี)</label>
+              <div class="slider-row">
+                <input type="range" id="lifeExpect" min="65" max="100" value="85" oninput="syncInput('lifeExpect','lifeExpectNum')" />
+                <input type="number" id="lifeExpectNum" class="num-box" min="65" max="100" value="85" oninput="syncSlider('lifeExpectNum','lifeExpect')" />
+              </div>
+            </div>
+            <div class="info-badge">
+              <span>⏳</span>
+              <span id="yearsToRetire">มีเวลาออมเงินอีก <strong>25 ปี</strong> และต้องการเงินใช้หลังเกษียณ <strong>25 ปี</strong></span>
+            </div>
+          </div>
+        </section>
+
+        <!-- CURRENT FINANCE -->
+        <section class="card">
+          <div class="card-header accent-purple">
+            <span class="card-icon">💰</span>
+            <h2>ข้อมูลการเงินปัจจุบัน</h2>
+          </div>
+          <div class="card-body">
+            <div class="field-group">
+              <label>รายได้ต่อเดือนปัจจุบัน (บาท)</label>
+              <div class="input-prefix">
+                <span class="prefix">฿</span>
+                <input type="number" id="monthlyIncome" value="50000" min="0" step="1000" oninput="triggerAutoSave()" />
+              </div>
+            </div>
+            <div class="field-group">
+              <label>เงินออม/การลงทุนที่มีอยู่แล้ว (บาท)</label>
+              <div class="input-prefix">
+                <span class="prefix">฿</span>
+                <input type="number" id="currentSavings" value="200000" min="0" step="10000" oninput="triggerAutoSave()" />
+              </div>
+            </div>
+            <div class="field-group">
+              <label>เงินออมต่อเดือนปัจจุบัน (บาท)</label>
+              <div class="input-prefix">
+                <span class="prefix">฿</span>
+                <input type="number" id="monthlySavings" value="5000" min="0" step="500" oninput="triggerAutoSave()" />
+              </div>
+            </div>
+            <div class="field-group">
+              <label>หนี้สินคงเหลือต่อเดือน (บาท) <span class="optional-label">บ้าน/รถ/อื่นๆ</span></label>
+              <div class="input-prefix">
+                <span class="prefix">฿</span>
+                <input type="number" id="monthlyDebt" value="0" min="0" step="500" placeholder="0" oninput="triggerAutoSave()" />
+              </div>
+            </div>
+
+            <!-- SSO / PVD / กบข. -->
+            <div class="pension-sources-box">
+              <div class="pension-sources-title">🏛️ รายได้หลังเกษียณจากภาครัฐ/กองทุน</div>
+              <div class="grid-2">
+                <div class="field-group">
+                  <label>ประกันสังคม / เดือน (บาท)</label>
+                  <div class="input-prefix">
+                    <span class="prefix">฿</span>
+                    <input type="number" id="ssoMonthly" value="0" min="0" step="100" placeholder="เช่น 7,500" oninput="triggerAutoSave()" />
+                  </div>
+                </div>
+                <div class="field-group">
+                  <label>กบข./กองทุนสำรอง ยอดปัจจุบัน (บาท)</label>
+                  <div class="input-prefix">
+                    <span class="prefix">฿</span>
+                    <input type="number" id="pvdBalance" value="0" min="0" step="10000" placeholder="0" oninput="triggerAutoSave()" />
+                  </div>
+                </div>
+                <div class="field-group">
+                  <label>กบข./กองทุนสำรอง สมทบ/เดือน (บาท)</label>
+                  <div class="input-prefix">
+                    <span class="prefix">฿</span>
+                    <input type="number" id="pvdMonthly" value="0" min="0" step="100" placeholder="0" oninput="triggerAutoSave()" />
+                  </div>
+                </div>
+                <div class="field-group">
+                  <label>รายได้อื่นๆ หลังเกษียณ / เดือน (บาท)</label>
+                  <div class="input-prefix">
+                    <span class="prefix">฿</span>
+                    <input type="number" id="otherPension" value="0" min="0" step="500" placeholder="เช่น เงินบำเหน็จ" oninput="triggerAutoSave()" />
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- RETIREMENT GOAL -->
+        <section class="card">
+          <div class="card-header accent-orange">
+            <span class="card-icon">🎯</span>
+            <h2>เป้าหมายหลังเกษียณ</h2>
+          </div>
+          <div class="card-body">
+            <div class="field-group">
+              <label>รูปแบบการกำหนดค่าใช้จ่ายหลังเกษียณ</label>
+              <div class="radio-group">
+                <label class="radio-option">
+                  <input type="radio" name="goalType" value="percent" checked onchange="toggleGoalType()" />
+                  <span>ร้อยละของรายได้ปัจจุบัน</span>
+                </label>
+                <label class="radio-option">
+                  <input type="radio" name="goalType" value="fixed" onchange="toggleGoalType()" />
+                  <span>ระบุจำนวนเงินต่อเดือน</span>
+                </label>
+              </div>
+            </div>
+            <div id="goalPercentBlock" class="field-group">
+              <label>ร้อยละของรายได้ที่ต้องการ (%)</label>
+              <div class="slider-row">
+                <input type="range" id="incomePercent" min="30" max="100" value="70" oninput="syncInput('incomePercent','incomePercentNum')" />
+                <input type="number" id="incomePercentNum" class="num-box" min="30" max="100" value="70" oninput="syncSlider('incomePercentNum','incomePercent')" />
+              </div>
+            </div>
+            <div id="goalFixedBlock" class="field-group" style="display:none">
+              <label>รายได้ที่ต้องการหลังเกษียณ (บาท/เดือน)</label>
+              <div class="input-prefix">
+                <span class="prefix">฿</span>
+                <input type="number" id="retireMonthly" value="35000" min="0" step="1000" oninput="triggerAutoSave()" />
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ASSUMPTIONS -->
+        <section class="card">
+          <div class="card-header accent-teal">
+            <span class="card-icon">📊</span>
+            <h2>สมมติฐานการคำนวณ</h2>
+          </div>
+          <div class="card-body">
+            <div class="field-group">
+              <label>อัตราผลตอบแทนจากการลงทุน (% ต่อปี)</label>
+              <div class="slider-row">
+                <input type="range" id="returnRate" min="1" max="15" value="5" step="0.5" oninput="syncInput('returnRate','returnRateNum')" />
+                <input type="number" id="returnRateNum" class="num-box" min="1" max="15" value="5" step="0.5" oninput="syncSlider('returnRateNum','returnRate')" />
+              </div>
+              <div class="preset-row">
+                <span class="preset-label">ตัวอย่างเร็ว:</span>
+                <button class="preset-btn" onclick="setReturn(3)">ต่ำ 3%</button>
+                <button class="preset-btn active" onclick="setReturn(5)">กลาง 5%</button>
+                <button class="preset-btn" onclick="setReturn(8)">สูง 8%</button>
+              </div>
+            </div>
+            <div class="field-group">
+              <label>อัตราเงินเฟ้อ (% ต่อปี)</label>
+              <div class="slider-row">
+                <input type="range" id="inflationRate" min="0" max="8" value="3" step="0.5" oninput="syncInput('inflationRate','inflationRateNum')" />
+                <input type="number" id="inflationRateNum" class="num-box" min="0" max="8" value="3" step="0.5" oninput="syncSlider('inflationRateNum','inflationRate')" />
+              </div>
+            </div>
+            <div class="field-group">
+              <label>อัตราผลตอบแทนหลังเกษียณ (% ต่อปี)</label>
+              <div class="slider-row">
+                <input type="range" id="postRetireReturn" min="0" max="8" value="3" step="0.5" oninput="syncInput('postRetireReturn','postRetireReturnNum')" />
+                <input type="number" id="postRetireReturnNum" class="num-box" min="0" max="8" value="3" step="0.5" oninput="syncSlider('postRetireReturnNum','postRetireReturn')" />
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <button class="btn btn-calculate" onclick="calculate()">
+          <span>🔢</span> คำนวณแผนเกษียณ
+        </button>
+
+      </div><!-- end input-column -->
+
+      <!-- RIGHT COLUMN: RESULTS -->
+      <div class="result-column" id="resultColumn">
+
+        <!-- RESULT SUMMARY -->
+        <section class="card result-card" id="resultSummary">
+          <div class="card-header accent-blue">
+            <span class="card-icon">📋</span>
+            <h2>สรุปแผนเกษียณ</h2>
+            <span class="result-badge" id="resultBadge">กำลังคำนวณ...</span>
+          </div>
+          <div class="card-body">
+            <div class="kpi-grid">
+              <div class="kpi-card kpi-need">
+                <div class="kpi-label">เงินที่ต้องมีเมื่อเกษียณ</div>
+                <div class="kpi-value" id="kpiNeed">-</div>
+                <div class="kpi-sub">มูลค่าอนาคต (รวมเงินเฟ้อ)</div>
+              </div>
+              <div class="kpi-card kpi-have">
+                <div class="kpi-label">เงินที่คาดว่าจะมี</div>
+                <div class="kpi-value" id="kpiHave">-</div>
+                <div class="kpi-sub">จากการออมและลงทุนปัจจุบัน</div>
+              </div>
+              <div class="kpi-card kpi-gap" id="kpiGapCard">
+                <div class="kpi-label" id="kpiGapLabel">ส่วนต่างที่ขาด</div>
+                <div class="kpi-value" id="kpiGap">-</div>
+                <div class="kpi-sub" id="kpiGapSub">จำนวนที่ต้องเพิ่มเติม</div>
+              </div>
+              <div class="kpi-card kpi-monthly">
+                <div class="kpi-label">ออมเพิ่มต่อเดือน</div>
+                <div class="kpi-value" id="kpiMonthly">-</div>
+                <div class="kpi-sub">เพื่อให้เพียงพอตามเป้าหมาย</div>
+              </div>
+            </div>
+
+            <!-- INSURANCE RECOMMENDATION -->
+            <div class="insurance-box" id="insuranceBox">
+              <div class="ins-header">
+                <span class="ins-icon">🛡️</span>
+                <strong>คำแนะนำผลิตภัณฑ์ประกัน</strong>
+              </div>
+              <div class="ins-body" id="insuranceText">
+                กรุณากรอกข้อมูลและกดคำนวณ
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAX SAVINGS CARD -->
+        <section class="card" id="taxCard">
+          <div class="card-header accent-teal">
+            <span class="card-icon">🧾</span>
+            <h2>ประหยัดภาษีจากเบี้ยประกัน</h2>
+            <span class="tax-badge" id="taxBadge">-</span>
+          </div>
+          <div class="card-body" id="taxCardBody">
+            <p class="tax-placeholder">กรอกข้อมูลเบี้ยประกันเพื่อดูการประหยัดภาษี</p>
+          </div>
+        </section>
+
+        <!-- COMMISSION CARD -->
+        <section class="card" id="commissionCard" style="display:none">
+          <div class="card-header accent-gold">
+            <span class="card-icon">💼</span>
+            <h2>ค่าคอมมิชชั่นโดยประมาณ</h2>
+            <span class="commission-badge" id="commissionBadge">-</span>
+          </div>
+          <div class="card-body" id="commissionCardBody">
+          </div>
+        </section>
+
+        <!-- POLICY IMPACT CARD -->
+        <section class="card" id="policyImpactCard" style="display:none">
+          <div class="card-header accent-gold">
+            <span class="card-icon">📊</span>
+            <h2>ผลกระทบของกรมธรรม์ต่อแผน</h2>
+            <span class="impact-live-badge">✨ รวมกรมธรรม์แล้ว</span>
+          </div>
+          <div class="card-body">
+            <div id="impactCompare"></div>
+          </div>
+        </section>
+
+        <!-- DETAIL TABLE -->
+        <section class="card">
+          <div class="card-header accent-green">
+            <span class="card-icon">📝</span>
+            <h2>รายละเอียดการคำนวณ</h2>
+          </div>
+          <div class="card-body">
+            <table class="detail-table" id="detailTable">
+              <tbody>
+                <tr><td>รายได้ปัจจุบัน</td><td id="dt-income">-</td></tr>
+                <tr><td>รายได้ที่ต้องการหลังเกษียณ (ปัจจุบัน)</td><td id="dt-retireNeed">-</td></tr>
+                <tr><td>รายได้ที่ต้องการหลังเกษียณ (มูลค่าอนาคต)</td><td id="dt-retireNeedFV">-</td></tr>
+                <tr><td>ระยะเวลาออมเงิน</td><td id="dt-savePeriod">-</td></tr>
+                <tr><td>ระยะเวลาหลังเกษียณ</td><td id="dt-retirePeriod">-</td></tr>
+                <tr><td>เงินออมปัจจุบัน (มูลค่าอนาคต)</td><td id="dt-savingsFV">-</td></tr>
+                <tr><td>เงินออมต่อเดือน (มูลค่าอนาคต)</td><td id="dt-monthlyFV">-</td></tr>
+                <tr><td>บำนาญ/รายได้อื่น (มูลค่าอนาคต)</td><td id="dt-pensionFV">-</td></tr>
+                <tr><td>เงินรวมทั้งหมดที่คาดว่าจะมี</td><td id="dt-totalHave">-</td></tr>
+                <tr><td>เงินทั้งหมดที่ต้องการ</td><td id="dt-totalNeed">-</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- CHARTS -->
+        <section class="card">
+          <div class="card-header accent-purple">
+            <span class="card-icon">📈</span>
+            <h2>กราฟแสดงแผนการเงิน</h2>
+          </div>
+          <div class="card-body">
+            <div class="chart-tabs">
+              <button class="tab-btn active" onclick="switchTab('growth',this)">การเติบโตของเงินออม</button>
+              <button class="tab-btn" onclick="switchTab('retirement',this)">การใช้เงินหลังเกษียณ</button>
+              <button class="tab-btn" onclick="switchTab('breakdown',this)">สัดส่วนเงิน</button>
+            </div>
+            <div class="chart-wrapper">
+              <canvas id="growthChart" class="chart-panel active"></canvas>
+              <canvas id="retirementChart" class="chart-panel"></canvas>
+              <canvas id="breakdownChart" class="chart-panel"></canvas>
+            </div>
+          </div>
+        </section>
+
+        <!-- SCENARIO COMPARISON -->
+        <section class="card">
+          <div class="card-header accent-orange">
+            <span class="card-icon">⚖️</span>
+            <h2>เปรียบเทียบ 3 สถานการณ์</h2>
+          </div>
+          <div class="card-body">
+            <div class="scenario-grid" id="scenarioGrid">
+              <div class="scenario scenario-low">
+                <div class="sc-title">📉 สถานการณ์แย่</div>
+                <div class="sc-return">ผลตอบแทน: 3%</div>
+                <div class="sc-gap" id="sc-low-gap">-</div>
+                <div class="sc-label">ส่วนต่าง</div>
+                <div class="sc-monthly" id="sc-low-monthly">-</div>
+                <div class="sc-label">ออมเพิ่ม/เดือน</div>
+              </div>
+              <div class="scenario scenario-mid active-scenario">
+                <div class="sc-title">📊 สถานการณ์กลาง</div>
+                <div class="sc-return">ผลตอบแทน: 5%</div>
+                <div class="sc-gap" id="sc-mid-gap">-</div>
+                <div class="sc-label">ส่วนต่าง</div>
+                <div class="sc-monthly" id="sc-mid-monthly">-</div>
+                <div class="sc-label">ออมเพิ่ม/เดือน</div>
+              </div>
+              <div class="scenario scenario-high">
+                <div class="sc-title">📈 สถานการณ์ดี</div>
+                <div class="sc-return">ผลตอบแทน: 8%</div>
+                <div class="sc-gap" id="sc-high-gap">-</div>
+                <div class="sc-label">ส่วนต่าง</div>
+                <div class="sc-monthly" id="sc-high-monthly">-</div>
+                <div class="sc-label">ออมเพิ่ม/เดือน</div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+      </div><!-- end result-column -->
+    </div><!-- end two-col-layout -->
+  </main>
+
+  <footer class="footer">
+    <p>⚠️ ผลการคำนวณนี้เป็นการประมาณการเพื่อการวางแผนเท่านั้น ไม่ถือเป็นคำแนะนำทางการเงินอย่างเป็นทางการ</p>
+    <p>RetireSmart © 2026 | เครื่องมือวางแผนเกษียณสำหรับตัวแทนประกันชีวิต</p>
+  </footer>
+
+  <script src="policy.js?v=2"></script>
+  <script src="clients.js?v=2"></script>
+  <script src="app.js?v=2"></script>
+  <script>
+    // Register Service Worker
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('sw.js').catch(() => {});
+      });
+    }
+  </script>
+</body>
+</html>
