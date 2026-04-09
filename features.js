@@ -860,8 +860,14 @@ function estimateCsvRpu() {
   const policyTerm = parseFloat(document.getElementById('csv-policy-term')?.value)|| payTerm;
 
   const result = document.getElementById('csvEstResult');
-  if (!sa || !yearsPaid || !payTerm) {
-    result.innerHTML = '<p style="color:var(--text-muted);font-size:.82rem">กรอกข้อมูลให้ครบเพื่อดูการประมาณการ</p>';
+
+  // Validate — show specific missing field message
+  const missing = [];
+  if (!sa)        missing.push('ทุนประกัน / วงเงินคุ้มครอง (ช่องด้านบน)');
+  if (!yearsPaid) missing.push('จ่ายเบี้ยมาแล้ว (ปี)');
+  if (!payTerm)   missing.push('ระยะเวลาชำระเบี้ยทั้งหมด (ปี)');
+  if (missing.length) {
+    result.innerHTML = `<div class="csv-missing">⚠️ กรุณากรอก: <strong>${missing.join(', ')}</strong></div>`;
     return;
   }
 
@@ -936,6 +942,218 @@ function useCsvValue(value) {
   const field = document.getElementById('pCashValue');
   if (field) field.value = value;
   document.getElementById('csvCalcBox').style.display = 'none';
+}
+
+// ────────────────────────────
+// CSV TABLE MODAL
+// ────────────────────────────
+function openCsvTableModal() {
+  const pType      = document.getElementById('pType')?.value        || 'whole-life';
+  const sa         = parseFloat(document.getElementById('pSumInsured')?.value)    || 0;
+  const premium    = parseFloat(document.getElementById('pPremium')?.value)       || 0;
+  const payTerm    = parseFloat(document.getElementById('csv-pay-term')?.value)   || 0;
+  const policyTerm = parseFloat(document.getElementById('csv-policy-term')?.value)|| payTerm;
+  const entryAge   = parseInt(document.getElementById('currentAge')?.value)       || 30;
+
+  if (!sa || !payTerm) {
+    alert('กรุณากรอก ทุนประกัน และ ระยะเวลาชำระเบี้ย ก่อนดูตาราง');
+    return;
+  }
+
+  const typeLabels = {
+    'whole-life': 'ประกันชีวิตตลอดชีพ',
+    'endowment':  'ประกันสะสมทรัพย์',
+    'annuity':    'ประกันบำนาญ',
+    'ulip':       'ประกันชีวิตควบลงทุน (ULIP)',
+    'health':     'ประกันสุขภาพ',
+    'ci':         'ประกันโรคร้ายแรง',
+    'accident':   'ประกันอุบัติเหตุ',
+  };
+
+  // Types with no surrender value
+  if (['health','ci','accident'].includes(pType)) {
+    alert('ประกันประเภทนี้ไม่มีมูลค่าเวนคืน');
+    return;
+  }
+
+  const displayTerm = Math.max(payTerm, policyTerm);
+  const annualPremium = premium * 12;
+
+  // Build rows
+  const rows = [];
+  for (let yr = 1; yr <= displayTerm; yr++) {
+    const age = entryAge + yr;
+    const cumPremium = annualPremium * Math.min(yr, payTerm);
+    const ratio = Math.min(1, yr / payTerm);
+    const termRatio = policyTerm > 0 ? Math.min(1, yr / policyTerm) : ratio;
+
+    let csv = 0, rpu = 0, rpuLabel = '';
+
+    if (pType === 'whole-life') {
+      csv = yr < 2 ? 0 : sa * Math.pow(ratio, 1.3) * 0.80;
+      rpu = sa * ratio * 0.95;
+      rpuLabel = fmt(rpu);
+
+    } else if (pType === 'endowment') {
+      csv = yr < 2 ? 0 : cumPremium * 0.85 + sa * termRatio * 0.10;
+      rpu = sa * termRatio * 0.95;
+      rpuLabel = fmt(rpu);
+
+    } else if (pType === 'annuity') {
+      csv = yr < 2 ? cumPremium * 0.50 : cumPremium * 0.90;
+      // RPU for annuity = reduced monthly pension
+      const basePension = sa; // sa = monthly pension target
+      rpu = basePension * ratio;
+      rpuLabel = fmt(rpu) + '/เดือน';
+
+    } else if (pType === 'ulip') {
+      csv = yr < 3
+        ? cumPremium * 0.60
+        : cumPremium * Math.pow(1.05, yr) * 0.85;
+      rpu = 0;
+      rpuLabel = '—';
+    }
+
+    csv = Math.max(0, csv);
+    rpu = Math.max(0, rpu);
+
+    const csvRatio = sa > 0 ? (csv / sa * 100).toFixed(1) : '—';
+
+    rows.push({ yr, age, cumPremium, csv, csvRatio, rpu, rpuLabel,
+                isPaidUpYear: yr === payTerm, isMidpoint: yr === Math.round(payTerm / 2) });
+  }
+
+  // Render modal header
+  const policyName = document.getElementById('pName')?.value || '';
+  const company    = document.getElementById('pCompany')?.value || '';
+  document.getElementById('csvModalTitle').textContent =
+    `ตารางมูลค่าเวนคืน & มูลค่าใช้เงินสำเร็จ`;
+  document.getElementById('csvModalSub').textContent =
+    [typeLabels[pType], policyName, company].filter(Boolean).join(' · ');
+
+  // Summary bar
+  const lastRow = rows[rows.length - 1];
+  document.getElementById('csvModalSummary').innerHTML = `
+    <div class="csv-sum-item">
+      <div class="csv-sum-label">ทุนประกัน</div>
+      <div class="csv-sum-value">${fmt(sa)}</div>
+    </div>
+    <div class="csv-sum-item">
+      <div class="csv-sum-label">เบี้ยรายปี</div>
+      <div class="csv-sum-value">${fmt(annualPremium)}</div>
+    </div>
+    <div class="csv-sum-item">
+      <div class="csv-sum-label">ระยะชำระเบี้ย</div>
+      <div class="csv-sum-value">${payTerm} ปี</div>
+    </div>
+    <div class="csv-sum-item">
+      <div class="csv-sum-label">เบี้ยรวมตลอดสัญญา</div>
+      <div class="csv-sum-value">${fmt(annualPremium * payTerm)}</div>
+    </div>
+    <div class="csv-sum-item">
+      <div class="csv-sum-label">มูลค่าเวนคืนปีสุดท้าย</div>
+      <div class="csv-sum-value text-green">${fmt(lastRow.csv)}</div>
+    </div>
+    <div class="csv-sum-item">
+      <div class="csv-sum-label">% ของทุนประกัน</div>
+      <div class="csv-sum-value">${lastRow.csvRatio}%</div>
+    </div>
+  `;
+
+  // Table head
+  const showRpu = pType !== 'ulip';
+  document.getElementById('csvTableHead').innerHTML = `
+    <tr>
+      <th>ปีที่</th>
+      <th>อายุ</th>
+      <th>เบี้ยสะสม</th>
+      <th>มูลค่าเวนคืน (CSV)</th>
+      <th>% ของทุน</th>
+      ${showRpu ? `<th>มูลค่าใช้เงินสำเร็จ (RPU)</th>` : ''}
+      <th>กำไร/ขาดทุน</th>
+    </tr>
+  `;
+
+  // Table body
+  document.getElementById('csvTableBody').innerHTML = rows.map(r => {
+    const profitLoss = r.csv - r.cumPremium;
+    const profitClass = profitLoss >= 0 ? 'profit-pos' : 'profit-neg';
+    const profitSign  = profitLoss >= 0 ? '+' : '';
+    const rowClass = r.isPaidUpYear ? 'row-paid-up' : r.isMidpoint ? 'row-midpoint' : '';
+    return `
+      <tr class="${rowClass}">
+        <td class="td-yr">${r.yr}${r.isPaidUpYear ? ' ★' : ''}</td>
+        <td class="td-age">${r.age}</td>
+        <td class="td-num">${fmt(r.cumPremium)}</td>
+        <td class="td-num td-csv">${fmt(r.csv)}</td>
+        <td class="td-pct">${r.csvRatio}%</td>
+        ${showRpu ? `<td class="td-num td-rpu">${r.rpuLabel}</td>` : ''}
+        <td class="td-num ${profitClass}">${profitSign}${fmt(profitLoss)}</td>
+      </tr>`;
+  }).join('');
+
+  // Notes
+  const noteMap = {
+    'whole-life': 'มูลค่าเวนคืน ≈ SA × (ปีที่/ปีชำระเบี้ย)^1.3 × 80% | RPU ≈ SA × สัดส่วนปี × 95%',
+    'endowment':  'มูลค่าเวนคืน ≈ เบี้ยสะสม × 85% + SA × (ปีที่/ระยะสัญญา) × 10%',
+    'annuity':    'มูลค่าเวนคืน ≈ เบี้ยสะสม × 90% | RPU = เงินบำนาญที่ลดลงตามสัดส่วน',
+    'ulip':       'มูลค่าบัญชี ≈ เบี้ยสะสม × (1+5%)^ปี × 85% (ประมาณการ ขึ้นกับผลตอบแทนจริง)',
+  };
+  document.getElementById('csvModalNote').innerHTML = `
+    <strong>★</strong> = ปีครบกำหนดชำระเบี้ย &nbsp;|&nbsp;
+    <strong>สูตรประมาณการ:</strong> ${noteMap[pType] || ''}<br>
+    <span style="color:var(--orange)">⚠️ ตัวเลขเป็นการประมาณการ — กรุณาตรวจสอบตารางมูลค่าเวนคืนจากกรมธรรม์จริงทุกครั้ง</span>
+  `;
+
+  document.getElementById('csvTableModal').style.display = 'flex';
+  document.body.style.overflow = 'hidden';
+}
+
+function closeCsvTableModal(e) {
+  if (e && e.target !== document.getElementById('csvTableModal')) return;
+  document.getElementById('csvTableModal').style.display = 'none';
+  document.body.style.overflow = '';
+}
+
+function printCsvTable() {
+  const modal   = document.getElementById('csvTableModal');
+  const content = modal.querySelector('.csv-modal').innerHTML;
+  const win = window.open('', '_blank', 'width=900,height=700');
+  win.document.write(`
+    <!DOCTYPE html><html lang="th"><head>
+    <meta charset="UTF-8">
+    <title>ตารางมูลค่าเวนคืน</title>
+    <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;600;700;800&display=swap" rel="stylesheet"/>
+    <style>
+      body { font-family: Sarabun, sans-serif; font-size: 13px; color: #1e293b; padding: 20px; }
+      .csv-modal-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 12px; }
+      .csv-modal-title { font-size: 1.2rem; font-weight: 800; }
+      .csv-modal-sub   { font-size: .85rem; color: #64748b; }
+      .csv-modal-actions { display: none; }
+      .csv-modal-summary { display: flex; flex-wrap: wrap; gap: 10px; background: #f1f5f9; border-radius: 8px; padding: 12px; margin-bottom: 12px; }
+      .csv-sum-item { min-width: 120px; }
+      .csv-sum-label { font-size: .72rem; color: #64748b; font-weight: 600; }
+      .csv-sum-value { font-size: .95rem; font-weight: 800; }
+      .text-green { color: #0e9f6e; }
+      table { width: 100%; border-collapse: collapse; font-size: 12px; }
+      th { background: #1e293b; color: #fff; padding: 7px 10px; text-align: left; }
+      td { padding: 6px 10px; border-bottom: 1px solid #e2e8f0; }
+      .row-paid-up { background: #fef9c3; font-weight: 700; }
+      .row-midpoint { background: #f0f7ff; }
+      .td-num { text-align: right; font-weight: 600; }
+      .td-pct { text-align: center; color: #1a56db; font-weight: 600; }
+      .td-yr  { font-weight: 700; color: #1a56db; }
+      .td-csv { color: #0e9f6e; }
+      .td-rpu { color: #7e3af2; }
+      .profit-pos { color: #0e9f6e; text-align: right; }
+      .profit-neg { color: #f05252; text-align: right; }
+      .csv-modal-note { font-size: .78rem; color: #64748b; margin-top: 12px; line-height: 1.7; }
+    </style></head><body>
+    <div class="csv-modal">${content}</div>
+    <script>window.onload=()=>window.print();<\/script>
+    </body></html>
+  `);
+  win.document.close();
 }
 
 // Init on load

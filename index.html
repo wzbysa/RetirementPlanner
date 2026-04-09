@@ -14,7 +14,7 @@
 
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css" />
+  <link rel="stylesheet" href="style.css?v=3" />
 </head>
 <body>
   <!-- HEADER -->
@@ -170,6 +170,9 @@
                   </div>
                 </div>
                 <div id="csvEstResult" class="csv-est-result"></div>
+                <div class="csv-calc-actions">
+                  <button class="csv-table-btn" onclick="openCsvTableModal()">📊 ดูตารางมูลค่าเวนคืนปีต่อปี</button>
+                </div>
                 <div class="csv-calc-note">
                   ⚠️ เป็นการประมาณการเท่านั้น — ควรตรวจสอบตารางมูลค่าเวนคืนจากกรมธรรม์จริง
                 </div>
@@ -1243,10 +1246,44 @@
     <p>RetireSmart © 2026 | เครื่องมือวางแผนเกษียณสำหรับตัวแทนประกันชีวิต</p>
   </footer>
 
+  <!-- ═══ CSV TABLE MODAL ═══ -->
+  <div id="csvTableModal" class="csv-modal-overlay" style="display:none" onclick="closeCsvTableModal(event)">
+    <div class="csv-modal">
+      <!-- Modal Header -->
+      <div class="csv-modal-header">
+        <div class="csv-modal-title-group">
+          <div class="csv-modal-icon">📋</div>
+          <div>
+            <div class="csv-modal-title" id="csvModalTitle">ตารางมูลค่าเวนคืน &amp; มูลค่าใช้เงินสำเร็จ</div>
+            <div class="csv-modal-sub" id="csvModalSub"></div>
+          </div>
+        </div>
+        <div class="csv-modal-actions">
+          <button class="csv-modal-print-btn" onclick="printCsvTable()">🖨️ พิมพ์ตาราง</button>
+          <button class="csv-modal-close-btn" onclick="closeCsvTableModal()">✕ ปิด</button>
+        </div>
+      </div>
+
+      <!-- Summary bar -->
+      <div class="csv-modal-summary" id="csvModalSummary"></div>
+
+      <!-- Table -->
+      <div class="csv-modal-body">
+        <div class="csv-table-scroll">
+          <table class="csv-main-table" id="csvMainTable">
+            <thead id="csvTableHead"></thead>
+            <tbody id="csvTableBody"></tbody>
+          </table>
+        </div>
+        <div class="csv-modal-note" id="csvModalNote"></div>
+      </div>
+    </div>
+  </div>
+
   <script src="policy.js?v=2"></script>
   <script src="clients.js?v=2"></script>
   <script src="app.js?v=2"></script>
-  <script src="features.js?v=2"></script>
+  <script src="features.js?v=3"></script>
   <script>
     // Register Service Worker
     if ('serviceWorker' in navigator) {
